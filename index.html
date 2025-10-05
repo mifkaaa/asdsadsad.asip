@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover" />
+<title>Rocket Crash — Mini App</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg-1:#05060a;
+    --bg-2:#071226;
+    --neon-a:#00f0ff;
+    --neon-b:#9b00ff;
+    --accent:#ff5ca8;
+    --glass: rgba(255,255,255,0.04);
+  }
+
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    background:
+      radial-gradient(1200px 600px at 10% 10%, rgba(0,120,255,0.06), transparent 8%),
+      radial-gradient(900px 500px at 90% 80%, rgba(155,0,255,0.04), transparent 8%),
+      linear-gradient(180deg,var(--bg-1),var(--bg-2));
+    color:#fff;
+    font-family:'Orbitron',sans-serif;
+    -webkit-font-smoothing:antialiased;
+    overflow:hidden;
+    gap:8px;
+    padding:8px;
+  }
+
+  /* TOP: avatars row */
+  .players-wrap{
+    width:100%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    pointer-events:none;
+    margin-top:4px;
+  }
+  .players{
+    display:flex;
+    gap:8px;
+    align-items:center;
+    background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    padding:8px 12px;
+    border-radius:18px;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.02);
+    pointer-events:auto;
+    transition:transform .25s;
+  }
+  .players.hidden{ opacity:.0; transform:translateY(-10px); pointer-events:none; height:0; padding:0; margin:0; overflow:hidden; }
+
+  .player{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    min-width:72px;
+    padding:4px 6px;
+    border-radius:14px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .player img{
+    width:36px; height:36px; border-radius:50%;
+    object-fit:cover;
+    box-shadow:0 4px 10px rgba(0,0,0,0.6);
+  }
+  .player .nick{
+    font-size:12px;
+    white-space:nowrap;
+    max-width:80px;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    color:#DDE8FF;
+  }
+  .player .bet{
+    font-size:11px;color:var(--accent);margin-left:4px;
+  }
+
+  /* center game area */
+  #game{
+    position:relative;
+    flex:1;
+    display:flex;
+    align-items:flex-end;
+    justify-content:center;
+    overflow:hidden;
+    padding-bottom:30px;
+  }
+
+  /* stars background */
+  .stars{ position:absolute; inset:0; pointer-events:none; }
+  .star{
+    position:absolute; border-radius:50%; background: radial-gradient(circle,#fff, rgba(255,255,255,0.1));
+    opacity:.9;
+    filter:blur(.4px);
+  }
+
+  /* rocket + trail */
+  .rocket-wrap{
+    position:absolute;
+    bottom:40px;
+    left:50%;
+    transform:translateX(-50%);
+    width:86px;
+    height:180px;
+    pointer-events:none;
+    z-index:6;
+    transition:bottom .05s linear;
+  }
+  .rocket{
+    width:100%;
+    transform-origin:center bottom;
+    filter: drop-shadow(0 10px 30px rgba(0,200,255,0.08));
+  }
+
+  /* neon trail canvas beneath rocket */
+  canvas.trail{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:20px;
+    width:420px;
+    height:420px;
+    pointer-events:none;
+    z-index:4;
+  }
+
+  /* multiplier display near rocket */
+  .mult{
+    position:absolute;
+    left:50%;
+    transform:translateX(-50%);
+    bottom:220px;
+    font-size:26px;
+    font-weight:700;
+    color:var(--neon-a);
+    text-shadow:
+      0 0 12px rgba(0,240,255,0.25),
+      0 0 30px rgba(155,0,255,0.08);
+    z-index:10;
+    letter-spacing:0.02em;
+  }
+
+  /* bottom bar (menu) */
+  .bottom-bar{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    padding:10px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:14px;
+    box-shadow: 0 -6px 30px rgba(0,0,0,0.6);
+    z-index:20;
+  }
+
+  .left-area,.center-area,.right-area{
+    display:flex; align-items:center; gap:10px;
+  }
+
+  /* left: case button */
+  .case-btn{
+    padding:10px 12px;
+    border-radius:12px; border:none;
+    background: linear-gradient(135deg,#1e1f3a,#2a2544);
+    color:#fff; font-weight:700;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.6), inset 0 1px rgba(255,255,255,0.02);
+    cursor:pointer;
+  }
+
+  /* center big crash button */
+  .crash-btn{
+    width:120px; height:56px;
+    border-radius:16px; border:none;
+    background: linear-gradient(90deg,var(--neon-a), var(--neon-b));
+    color:#03101a; font-size:18px; font-weight:900;
+    box-shadow: 0 8px 30px rgba(155,0,255,0.15), 0 0 30px rgba(0,240,255,0.12);
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer;
+  }
+  .crash-btn.small{ width:92px; height:44px; font-size:14px }
+
+  /* right: profile */
+  .profile{
+    display:flex; align-items:center; gap:8px;
+    padding:6px 10px; border-radius:12px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border:1px solid rgba(255,255,255,0.03);
+  }
+  .profile .bal{ font-weight:700; font-size:14px; color:#DFF9FF }
+  .profile .topup{
+    padding:6px 10px; background:linear-gradient(90deg,#ff7ab6,#ffb46b);
+    color:#03101a;border-radius:10px;border:none; font-weight:700; cursor:pointer;
+  }
+
+  /* sound icon + volume */
+  .controls{display:flex; align-items:center; gap:8px}
+  .icon{
+    width:36px;height:36px;border-radius:10px; display:flex;align-items:center;justify-content:center;
+    background:rgba(255,255,255,0.02); cursor:pointer; border:1px solid rgba(255,255,255,0.02);
+  }
+
+  /* helper small text */
+  .muted{ opacity:0.6; font-size:12px }
+  .status{
+    font-size:12px; opacity:0.9; color:#9FD8FF; font-weight:700;
+  }
+
+  /* CRASH animation (fall) */
+  .crashed .rocket-wrap{ transform:translateX(-50%) rotate(8deg) translateY(50px); transition:transform .8s; opacity:0.2 }
+  .crashed .mult{ color:#ff6b6b; text-shadow:0 0 12px rgba(255,107,107,0.25)}
+
+  /* mobile tweaks */
+  @media (max-width:520px){
+    .mult{ font-size:18px; bottom:160px }
+    .players{ gap:6px; padding:6px }
+    .player .nick { max-width:60px; font-size:11px }
+    .crash-btn{ width:100px }
+  }
+</style>
+</head>
+<body>
+
+<!-- Players row -->
+<div class="players-wrap">
+  <div id="players" class="players hidden"></div>
+</div>
+
+<!-- Game area -->
+<div id="game">
+  <div class="stars" id="stars"></div>
+
+  <!-- neon trail canvas -->
+  <canvas id="trail" class="trail" width="840" height="840"></canvas>
+
+  <div class="mult" id="mult">1.00x</div>
+
+  <div class="rocket-wrap" id="rocketWrap">
+    <img class="rocket" id="rocket" src="https://i.ibb.co/VL2pT2m/rocket.png" alt="rocket">
+  </div>
+</div>
+
+<!-- Bottom menu -->
+<div class="bottom-bar">
+  <div class="left-area">
+    <button class="case-btn" id="caseBtn">🎁 Кейс</button>
+  </div>
+
+  <div class="center-area">
+    <button id="startBtn" class="crash-btn">🚀 Start</button>
+  </div>
+
+  <div class="right-area">
+    <div class="controls">
+      <div id="soundBtn" class="icon" title="Звук">
+        🔊
+      </div>
+    </div>
+
+    <div class="profile">
+      <div style="text-align:right; margin-right:8px;">
+        <div class="muted">Баланс</div>
+        <div class="bal" id="balance">1000</div>
+      </div>
+      <button class="topup" id="topupBtn">Пополнить</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* -------------------------
+  Основная логика игры / UI
+   - симуляция ставок (аватарки)
+   - анимация ракеты и нейрослед
+   - случайный crash 1x..50x
+   - при достижении 2x — ускорение (в 2 раза)
+--------------------------*/
+
+/* --- Параметры игры --- */
+let running = false;
+let multiplier = 1.00;
+let speed = 0.0025; // базовый темп увеличения мультипликатора (скорость роста)
+let accel = 1.0008; // как быстро множитель увеличивается (каждый тик *= accel)
+let tickMs = 16; // ~60fps
+let crashTarget = null;
+let rocketBottomPx = 40; // стартовая позиция bottom
+let rocketInterval = null;
+let playersArr = []; // массив текущих ставок: {id, name, avatar, bet, cashedOut:false}
+let playerCount = 0;
+let userBalance = 1000;
+const MIN_CRASH = 1.00, MAX_CRASH = 50.00;
+
+/* --- DOM --- */
+const multEl = document.getElementById('mult');
+const rocketWrap = document.getElementById('rocketWrap');
+const startBtn = document.getElementById('startBtn');
+const playersEl = document.getElementById('players');
+const starsEl = document.getElementById('stars');
+const balanceEl = document.getElementById('balance');
+const soundBtn = document.getElementById('soundBtn');
+
+/* sound */
+let soundOn = true;
+soundBtn.addEventListener('click', () => { soundOn = !soundOn; soundBtn.textContent = soundOn ? '🔊' : '🔈'; });
+
+/* connect to Telegram WebApp if needed (uncomment in real WebApp)
+if(window.Telegram && window.Telegram.WebApp) {
+  const tg = Telegram.WebApp;
+  tg.expand(); // expand webapp
+  // get user info, pass to players list if user already bet
+}
+*/
+
+/* --- Helper: random crash distribution (skewed so 1x more probable) --- */
+function sampleCrash() {
+  // heavy-tail: use pow on uniform to skew toward 1
+  const u = Math.random();
+  const skew = Math.pow(u, 3); // adjust exponent to change skew
+  const value = MIN_CRASH + (MAX_CRASH - MIN_CRASH) * (1 - skew);
+  // round two decimals
+  return Math.max(MIN_CRASH, Math.round(value * 100) / 100);
+}
+
+/* --- initialize visual stars --- */
+function makeStars(n=60) {
+  for(let i=0;i<n;i++){
+    const s = document.createElement('div');
+    s.className='star';
+    const size = Math.random()*3+1;
+    s.style.width = s.style.height = size+'px';
+    s.style.left = (Math.random()*100)+'%';
+    s.style.top = (Math.random()*100)+'%';
+    s.style.opacity = (0.2+Math.random()*0.9).toFixed(2);
+    s.style.animationDuration = (2+Math.random()*4)+'s';
+    starsEl.appendChild(s);
+  }
+}
+makeStars(70);
+
+/* --- trail canvas (neon) --- */
+const trailCanvas = document.getElementById('trail');
+const tctx = trailCanvas.getContext('2d');
+function resizeTrail(){
+  // keep canvas square scaled for high dpi
+  const rect = trailCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  trailCanvas.width = rect.width * dpr;
+  trailCanvas.height = rect.height * dpr;
+  tctx.scale(dpr, dpr);
+}
+resizeTrail();
+window.addEventListener('resize', resizeTrail);
+
+let trailParticles = [];
+function spawnTrailParticle(x,y, vx= (Math.random()-0.5)*1.2, vy = - (1+Math.random()*1.6) ){
+  trailParticles.push({x,y,vx,vy, life:1, size: 6+Math.random()*8, hue: Math.random()*360});
+}
+
+/* trail draw loop */
+function drawTrail(){
+  // clear
+  tctx.clearRect(0,0,trailCanvas.width,trailCanvas.height);
+  // update
+  for(let i=trailParticles.length-1;i>=0;i--){
+    const p = trailParticles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.02;
+    p.life -= 0.02;
+    p.size *= 0.995;
+    if(p.life<=0 || p.size<0.5) trailParticles.splice(i,1);
+    else {
+      const grd = tctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size*2);
+      grd.addColorStop(0, `hsla(${p.hue},100%,60%,${0.8*p.life})`);
+      grd.addColorStop(0.5, `hsla(${(p.hue+40)%360},100%,55%,${0.4*p.life})`);
+      grd.addColorStop(1, `rgba(0,0,0,0)`);
+      tctx.fillStyle = grd;
+      tctx.beginPath();
+      tctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+      tctx.fill();
+    }
+  }
+}
+
+/* --- players UI --- */
+function renderPlayers(){
+  playersEl.innerHTML = '';
+  if(playersArr.length === 0){
+    playersEl.classList.add('hidden');
+    return;
+  }
+  playersEl.classList.remove('hidden');
+  playersArr.slice(0,8).forEach(p => {
+    const div = document.createElement('div');
+    div.className='player';
+    div.innerHTML = `<img src="${p.avatar}" alt="${p.name}"><div style="display:flex;flex-direction:column"><div class="nick">${p.name}</div><div class="bet">${p.bet}₽</div></div>`;
+    playersEl.appendChild(div);
+  });
+}
+
+/* --- simulate adding bets (for demo) --- */
+const demoAvatars = [
+  'https://i.pravatar.cc/150?img=12',
+  'https://i.pravatar.cc/150?img=32',
+  'https://i.pravatar.cc/150?img=47',
+  'https://i.pravatar.cc/150?img=5',
+  'https://i.pravatar.cc/150?img=8'
+];
+function demoAddRandomPlayer(){
+  const id = ++playerCount;
+  const name = 'user' + Math.floor(Math.random()*999);
+  const avatar = demoAvatars[Math.floor(Math.random()*demoAvatars.length)];
+  const bet = Math.floor(50 + Math.random()*450);
+  playersArr.unshift({id,name,avatar,bet,cashed:false});
+  if(playersArr.length>12) playersArr.pop();
+  renderPlayers();
+}
+/* For demo: add random players every few seconds (only when not running) */
+setInterval(()=>{ if(!running && Math.random()<0.6) demoAddRandomPlayer(); }, 2200);
+
+/* --- core game loop --- */
+function startRound(){
+  if(running) return;
+  running = true;
+  multiplier = 1.00;
+  speed = 0.0025;
+  accel = 1.0008;
+  crashTarget = sampleCrash(); // e.g. 1.00..50.00
+  rocketWrap.classList.remove('crashed');
+  startBtn.textContent = '✋ Забрать';
+  startBtn.classList.remove('small');
+
+  // UI: show players (if none, it's hidden)
+  renderPlayers();
+
+  // rocket base bottom px
+  rocketBottomPx = 40;
+  rocketWrap.style.bottom = rocketBottomPx + 'px';
+
+  // reset trail
+  trailParticles = [];
+
+  // start ticker
+  let lastTime = performance.now();
+  rocketInterval = function tick(now){
+    const dt = now - lastTime;
+    lastTime = now;
+
+    // update multiplier in multiplicative way for exponential growth feel
+    multiplier += speed * (dt/16);
+    // make multiplier accelerate multiplicatively a bit
+    multiplier *= Math.pow(accel, dt/16);
+
+    // when pass 2x => accelerate growth (speed up multiplier growth)
+    if(multiplier >= 2.0 && accel < 1.0026){
+      accel *= 1.02; // bump accel
+      speed *= 1.8; // speed grows (≈2x as requested)
+      // sound or visual pop can be added
+      if(soundOn) playBeep();
+    }
+
+    // update rocket vertical for visual: map multiplier to bottom
+    // use logarithm so high multipliers don't push rocket off-screen too fast
+    const bottom = Math.min(window.innerHeight*0.8, rocketBottomPx + Math.log(Math.max(1,multiplier))*36 );
+    rocketWrap.style.bottom = bottom + 'px';
+
+    // spawn trail particles at rocket center in canvas coords
+    const rect = trailCanvas.getBoundingClientRect();
+    const rocketRect = rocketWrap.getBoundingClientRect();
+    const cx = (rocketRect.left + rocketRect.width/2) - rect.left;
+    const cy = (rect.height/1.2) - (rocketRect.bottom - rect.top); // convert to canvas coords approx
+    spawnTrailParticle(cx + 8*Math.random()-4, cy+6, (Math.random()-0.5)*1.6, -1.2 - Math.random()*1.2);
+
+    // update trail drawing
+    drawTrail();
+
+    // update multiplier display
+    multEl.textContent = multiplier.toFixed(2) + 'x';
+
+    // random chance to produce small spark particles for visual
+    if(Math.random()<0.15) spawnTrailParticle(cx + (Math.random()-0.5)*30, cy + (Math.random()-0.5)*30, (Math.random()-0.5)*1.4, -1.4);
+
+    // Crash check
+    if(multiplier >= crashTarget){
+      // crash happens now
+      finishRoundCrash();
+      return;
+    }
+
+    // schedule next frame
+    if(running) requestAnimationFrame(rocketInterval);
+  };
+
+  requestAnimationFrame(rocketInterval);
+}
+
+/* finish on crash */
+function finishRoundCrash(){
+  running = false;
+  rocketWrap.classList.add('crashed');
+  startBtn.textContent = '🚀 Start';
+  // show crashed multiplier (where it crashed)
+  multEl.textContent = crashTarget.toFixed(2) + 'x ✖';
+  if(soundOn) playCrashSound();
+
+  // reset players (in real app you would settle bets)
+  playersArr = [];
+  renderPlayers();
+
+  // after a little, reset mult display to 1.00x
+  setTimeout(()=>{ multEl.textContent = '1.00x'; rocketWrap.style.bottom = '40px'; rocketWrap.classList.remove('crashed'); }, 1800);
+}
+
+/* player cashout click (for demo we treat as you) */
+function cashOutAction(){
+  if(!running) return;
+  running = false;
+  // cash at current multiplier
+  const won = Math.round(100 * multiplier); // demo reward calc
+  userBalance += won;
+  balanceEl.textContent = userBalance;
+  startBtn.textContent = '🚀 Start';
+  multEl.textContent = multiplier.toFixed(2) + 'x ✔';
+  if(soundOn) playCashSound();
+
+  // animate rocket dropping slower
+  rocketWrap.classList.add('crashed');
+  setTimeout(()=> {
+    rocketWrap.classList.remove('crashed');
+    multEl.textContent = '1.00x';
+    rocketWrap.style.bottom = '40px';
+  }, 1400);
+}
+
+/* UI events */
+startBtn.addEventListener('click', ()=> {
+  if(!running) startRound();
+  else cashOutAction(); // while running, this is "cashout"
+});
+
+document.getElementById('caseBtn').addEventListener('click', ()=> {
+  alert('Открыть кейс — демо (подключи бэкэнд для реальных кейсов).');
+});
+document.getElementById('topupBtn').addEventListener('click', ()=> {
+  const add = prompt('Сумма пополнения (демо):', '500');
+  const v = Number(add);
+  if(v>0){ userBalance += v; balanceEl.textContent=userBalance; alert('Баланс пополнен'); }
+});
+
+/* --- simple sounds (beeps) --- */
+function playBeep(){ try{ const o=new AudioContext(); const s=o.createOscillator(); const g=o.createGain(); s.type='sine'; s.frequency.value=880; g.gain.value=0.01; s.connect(g); g.connect(o.destination); s.start(); s.stop(o.currentTime+0.06); }catch(e){} }
+function playCrashSound(){ try{ const o=new AudioContext(); const g=o.createGain(); g.gain.value=0.02; const b=o.createBuffer(1,44100,44100); const data=b.getChannelData(0); for(let i=0;i<data.length;i++){ data[i] = (Math.random()*2-1) * Math.exp(-i/3000); } const src=o.createBufferSource(); src.buffer=b; src.connect(g); g.connect(o.destination); src.start(); setTimeout(()=>o.close(),400); }catch(e){} }
+function playCashSound(){ try{ const o=new AudioContext(); const s=o.createOscillator(); s.type='triangle'; s.frequency.value=1000; const g=o.createGain(); g.gain.value=0.01; s.connect(g); g.connect(o.destination); s.start(); s.stop(o.currentTime+0.08);}catch(e){} }
+
+/* initial render */
+balanceEl.textContent = userBalance;
+renderPlayers();
+
+/* Accessibility / keyboard for debug */
+window.addEventListener('keydown', (e)=>{ if(e.key===' ') { startBtn.click(); } });
+
+</script>
+</body>
+</html>
+  
